@@ -21,11 +21,11 @@
 
 import { Plugin } from "@opencode/plugin";
 import { appendFileSync, statSync, writeFileSync } from "node:fs";
-import { defaultAllowlist, detectLanguage, foreignBits, lastUserText, type ScriptInfo } from "./detect.ts";
+import { classifyBit, defaultAllowlist, detectLanguage, foreignBits, lastUserText, type BitType, type ScriptInfo } from "./detect.ts";
 import { SseFixer, splitCore, splitSegments, type FixUnit } from "./stream.ts";
 import { fixSentence, type RewriteCfg } from "./rewrite.ts";
 
-const PLUGIN_VERSION = "1.0.2";
+const PLUGIN_VERSION = "1.1.0";
 const LOG = "qwen-langfix";
 const LOG_MAX_BYTES = 1_000_000;
 let logAppends = 0;
@@ -35,6 +35,8 @@ const PROVIDER_ID = "mnemonic";
 interface Options {
   enabled?: boolean;
   logFile?: string;
+  /** JSONL file with per-response leak-type counts (telemetry). "" disables. */
+  telemetryFile?: string;
   /** Extra allowed Latin words (case-insensitive), grown from the log. */
   allowlist?: string[];
   /** Safety cap on rewrite round-trips per response. */
@@ -49,6 +51,7 @@ interface Options {
 const DEFAULTS: Required<Options> = {
   enabled: true,
   logFile: "/tmp/opencode/qwen-langfix.log",
+  telemetryFile: "/tmp/opencode/qwen-langfix-telemetry.log",
   allowlist: [],
   maxRewritesPerResponse: 10,
   rewriteTimeoutMs: 10_000,
@@ -69,6 +72,46 @@ function makeLog(logFile: string) {
       }
       const line = args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
       appendFileSync(logFile, `${new Date().toISOString()} ${LOG} ${line}\n`);
+    } catch {}
+  };
+}
+
+// --- telemetry: per-response leak-type counts ---------------------------------
+
+type BitCounts = Record<BitType, number>;
+const BIT_TYPES: BitType[] = ["cjk", "latin", "cyr", "greek", "arabic", "thai", "hybrid", "other"];
+
+function emptyCounts(): BitCounts {
+  const c = {} as BitCounts;
+  for (const t of BIT_TYPES) c[t] = 0;
+  return c;
+}
+
+function addBits(c: BitCounts, bits: string[]): void {
+  for (const b of bits) c[classifyBit(b)]++;
+}
+
+interface TelemetryRecord {
+  lang: string;
+  dominant: string;
+  segments: number;
+  dirty: number;
+  rewrites: number;
+  fixed: number;
+  bits: BitCounts;
+  ms: number;
+}
+
+function makeTelemetry(file: string) {
+  let appends = 0;
+  return function write(rec: TelemetryRecord): void {
+    try {
+      if (++appends % 100 === 0) {
+        try {
+          if (statSync(file).size > LOG_MAX_BYTES) writeFileSync(file, "");
+        } catch {}
+      }
+      appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), ...rec }) + "\n");
     } catch {}
   };
 }
@@ -104,6 +147,7 @@ export default Plugin.define({
     }
 
     const allowlist = new Set([...defaultAllowlist(), ...opts.allowlist.map((w) => w.toLowerCase())]);
+    const telemetry = opts.telemetryFile ? makeTelemetry(opts.telemetryFile) : null;
 
     // sessionID -> captured request context (language + endpoint + model id)
     const pending = new Map<string, Pending>();
@@ -169,6 +213,7 @@ export default Plugin.define({
         if (ct.includes("text/event-stream")) {
           const started = Date.now();
           const stats: RespStats = { rewrites: 0, fixed: 0 };
+          const counts = emptyCounts();
           const fixer = new SseFixer({
             info: p.info,
             allowlist,
@@ -187,6 +232,7 @@ export default Plugin.define({
               }
               let out = u.text;
               if (u.bits.length > 0) {
+                addBits(counts, u.bits);
                 const { lead, trail, core } = splitCore(u.text);
                 if (core.length > 0) {
                   stats.rewrites++;
@@ -253,6 +299,18 @@ export default Plugin.define({
               `resp lang=${p.info.lang}/${p.info.dominant} segments=${fixer.stats.segments} dirty=${fixer.stats.dirty} ` +
                 `rewrites=${stats.rewrites} fixed=${stats.fixed} ms=${Date.now() - started}`,
             );
+            if (telemetry && fixer.stats.dirty > 0) {
+              telemetry({
+                lang: p.info.lang,
+                dominant: p.info.dominant,
+                segments: fixer.stats.segments,
+                dirty: fixer.stats.dirty,
+                rewrites: stats.rewrites,
+                fixed: stats.fixed,
+                bits: counts,
+                ms: Date.now() - started,
+              });
+            }
           })();
 
           event.response = new Response(ts.readable, {
@@ -263,16 +321,21 @@ export default Plugin.define({
         } else if (ct.includes("application/json")) {
           // Non-streaming: buffer, fix sentence-wise, re-serialize. resp.text()
           // consumes the one-shot body, so the response is ALWAYS replaced.
+          const started = Date.now();
           const text = await resp.text().catch(() => "");
           let finalText = text;
           try {
             const body = JSON.parse(text);
             const content = body?.choices?.[0]?.message?.content;
             if (typeof content === "string" && content.length > 0) {
-              const fixed = await fixPlainText(content, p, cfg, opts.maxRewritesPerResponse, logLine);
-              if (fixed !== content) {
-                body.choices[0].message.content = fixed;
+              const counts = emptyCounts();
+              const res = await fixPlainText(content, p, cfg, opts.maxRewritesPerResponse, logLine, counts);
+              if (res.text !== content) {
+                body.choices[0].message.content = res.text;
                 finalText = JSON.stringify(body);
+              }
+              if (telemetry && res.dirty > 0) {
+                telemetry({ lang: p.info.lang, dominant: p.info.dominant, segments: res.segments, dirty: res.dirty, rewrites: res.rewrites, fixed: res.fixed, bits: counts, ms: Date.now() - started });
               }
             }
           } catch (e) {
@@ -303,6 +366,14 @@ function deltaSse(fixer: SseFixer, text: string): string {
   return `data: ${JSON.stringify(chunk)}\n\n`;
 }
 
+interface PlainFixResult {
+  text: string;
+  segments: number;
+  dirty: number;
+  rewrites: number;
+  fixed: number;
+}
+
 /** Sentence-wise fix of a whole non-streaming answer. */
 async function fixPlainText(
   content: string,
@@ -310,17 +381,21 @@ async function fixPlainText(
   cfg: RewriteCfg,
   maxRewrites: number,
   logLine: (m: string) => void,
-): Promise<string> {
+  counts: BitCounts,
+): Promise<PlainFixResult> {
   const segments = splitSegments(content);
-  if (segments.length === 0) return content;
+  if (segments.length === 0) return { text: content, segments: 0, dirty: 0, rewrites: 0, fixed: 0 };
   let out = "";
   let dirty = 0;
+  let rewrites = 0;
+  let fixed = 0;
   for (const seg of segments) {
     const bits = foreignBits(seg, p.info, cfg.allowlist);
     if (bits.length === 0) {
       out += seg;
       continue;
     }
+    addBits(counts, bits);
     dirty++;
     if (dirty > maxRewrites) {
       logLine(`rewrite budget exhausted (${maxRewrites}) — passing dirty segment as-is`);
@@ -332,11 +407,13 @@ async function fixPlainText(
       out += seg;
       continue;
     }
+    rewrites++;
     const res = await fixSentence(core, bits, p.info, cfg);
     if (res.changed) {
+      fixed++;
       logLine(`fix: ${JSON.stringify(core)} -> ${JSON.stringify(res.text)} (bits: ${bits.join(", ")}; attempts ${res.attempts})`);
     }
     out += lead + res.text + trail;
   }
-  return out;
+  return { text: out, segments: segments.length, dirty, rewrites, fixed };
 }

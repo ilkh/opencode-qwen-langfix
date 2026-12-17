@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  classifyBit,
   defaultAllowlist,
   detectLanguage,
   foreignBits,
@@ -150,6 +151,38 @@ test("ru: other-script word inside code stays masked", () => {
   assert.deepEqual(foreignBits("имя `देखай` в коде", RU, AL), []);
 });
 
+// --- hybrid words: one token mixing two scripts (1.1.0) -------------------------
+
+test("ru: glued latin-cyrillic token flagged whole (1.1.0)", () => {
+  // "lightный" = latin "light" + cyrillic "ный" glued -> ONE hybrid bit,
+  // not the "light" piece the latin-word detector would have produced.
+  assert.deepEqual(foreignBits("подход lightный", RU, AL), ["lightный"]);
+});
+
+test("ru: several hybrids in one sentence, order preserved (1.1.0)", () => {
+  assert.deepEqual(foreignBits("метод lightный и рivalизировали", RU, AL), ["lightный", "рivalизировали"]);
+});
+
+test("ru: hyphen and space break runs, no false hybrid (1.1.0)", () => {
+  // "GPU" is allowlisted (acronym); spaces keep latin and cyrillic apart.
+  assert.deepEqual(foreignBits("мощный GPU сервер", RU, AL), []);
+});
+
+test("ru: hybrid word inside code stays masked (1.1.0)", () => {
+  assert.deepEqual(foreignBits("имя `lightный` в коде", RU, AL), []);
+});
+
+test("ja: han+kana mix is normal, not a hybrid", () => {
+  assert.deepEqual(foreignBits("日本語は面白い", JA, AL), []);
+});
+
+test("classifyBit: types bits by leak class (1.1.0)", () => {
+  assert.equal(classifyBit("大气"), "cjk");
+  assert.equal(classifyBit("processing"), "latin");
+  assert.equal(classifyBit("lightный"), "hybrid");
+  assert.equal(classifyBit("Привет"), "cyr");
+});
+
 // --- foreignBits: ukrainian (article's own rule set) ----------------------------
 
 test("uk: russian-only letters flagged", () => {
@@ -163,8 +196,10 @@ test("uk: ukrainian letters are normal", () => {
 
 // --- foreignBits: latin-generic --------------------------------------------------
 
-test("latin: article's german example", () => {
-  assert.deepEqual(foreignBits("größere大气Schicht", LAT, AL), ["大气"]);
+test("latin: article's german example (hybrid token, 1.1.0)", () => {
+  // "größere"+CJK"大气"+"Schicht" glue into one Latin+CJK letter run, so the
+  // hybrid detector flags the WHOLE token, not just the CJK piece.
+  assert.deepEqual(foreignBits("größere大气Schicht", LAT, AL), ["größere大气Schicht"]);
 });
 
 test("latin: cyrillic runs flagged, single greek symbols pass", () => {

@@ -56,6 +56,13 @@ const RE_LATIN_WORD = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][A-Za-z\u00C0-\u024F\u1
 // Ukrainian-only letters (never in Russian) / Russian-only letters (article's set).
 const RE_UK_ONLY = /[іїєґІЇЄҐ]+/g;
 const RE_RU_ONLY = /[ыэъёЫЭЪЁ]+/g;
+// Hybrid-word detection: a maximal run of letters (any script). A run mixing
+// two or more scripts ("технической", "каksleep", "рivalизировали") is one
+// leaked token that the per-script run detectors split into pieces — Qwen4
+// glues a foreign word onto a native ending, so the whole token is the unit to
+// fix. A filler replaces a hybrid span before the run/word detectors run.
+const RE_LETTER_RUN = /[\p{L}]+/gu;
+const HYBRID_FILLER = "\u00B7"; // middle dot: not a letter, matches no script
 
 // --- allow-list ----------------------------------------------------------------
 
@@ -216,6 +223,60 @@ export function detectLanguage(text: string): ScriptInfo {
 
 // --- foreign-fragment detection -----------------------------------------------------
 
+/** Coarse script groups present in a string (for hybrid-word detection). */
+function scriptGroups(run: string): Set<string> {
+  const g = new Set<string>();
+  if (/[\p{Script=Latin}]/u.test(run)) g.add("lat");
+  if (/[\p{Script=Cyrillic}]/u.test(run)) g.add("cyr");
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(run)) g.add("cjk");
+  if (/[\p{Script=Greek}]/u.test(run)) g.add("greek");
+  if (/[\p{Script=Arabic}]/u.test(run)) g.add("arabic");
+  if (/[\p{Script=Thai}]/u.test(run)) g.add("thai");
+  // any letter outside the groups above (Devanagari, Armenian, Hebrew, ...)
+  if (/[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Greek}\p{Script=Arabic}\p{Script=Thai}]/u.test(run)) g.add("other");
+  return g;
+}
+
+export type BitType = "cjk" | "latin" | "cyr" | "greek" | "arabic" | "thai" | "hybrid" | "other";
+
+/** Classify a detected bit by leak type (telemetry). */
+export function classifyBit(bit: string): BitType {
+  const g = scriptGroups(bit);
+  if (g.size >= 2) return "hybrid";
+  switch (g.values().next().value) {
+    case "lat": return "latin";
+    case "cyr": return "cyr";
+    case "cjk": return "cjk";
+    case "greek": return "greek";
+    case "arabic": return "arabic";
+    case "thai": return "thai";
+    default: return "other";
+  }
+}
+
+/**
+ * Flag every letter run that mixes two or more scripts as one whole-token bit
+ * and mask those spans (HYBRID_FILLER) so the per-script run and Latin-word
+ * detectors do not re-flag the pieces. Returns the masked text.
+ */
+function maskHybridRuns(text: string, bits: string[]): string {
+  const spans: { start: number; end: number; run: string }[] = [];
+  for (const m of text.matchAll(RE_LETTER_RUN)) {
+    const run = m[0];
+    if (scriptGroups(run).size >= 2) spans.push({ start: m.index!, end: m.index! + run.length, run });
+  }
+  if (spans.length === 0) return text;
+  // Bits in order of appearance (left to right)...
+  for (const s of spans) bits.push(s.run);
+  // ...but mask right-to-left so earlier spans keep valid indices.
+  let out = text;
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const { start, end } = spans[i];
+    out = out.slice(0, start) + HYBRID_FILLER.repeat(end - start) + out.slice(end);
+  }
+  return out;
+}
+
 /**
  * Pieces of `sentence` that are not in the target language (article's
  * foreign_bits, generalized). Empty array = clean sentence.
@@ -223,9 +284,15 @@ export function detectLanguage(text: string): ScriptInfo {
  */
 export function foreignBits(sentence: string, info: ScriptInfo, allowlist: Set<string>): string[] {
   if (info.dominant === "none") return [];
-  const masked = maskForCheck(sentence);
+  let masked = maskForCheck(sentence);
   const dom = info.dominant;
   const bits: string[] = [];
+
+  // 0. Hybrid tokens (a letter run mixing two or more scripts) — flagged as one
+  //    whole-token bit, span masked so the run/word detectors below don't
+  //    re-flag the pieces. Skipped for a CJK dominant: Han+Kana+Hangul mixes
+  //    are normal Japanese/Korean.
+  if (dom !== "cjk") masked = maskHybridRuns(masked, bits);
 
   // 1. Runs of foreign scripts. CJK-family runs are always foreign unless the
   //    dominant family is CJK. Other non-Latin scripts need length >= 2 (a

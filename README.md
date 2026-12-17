@@ -1,7 +1,7 @@
 # opencode-qwen-langfix
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.0.2-blue)
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
 
 OpenCode V2 plugin that strips foreign-language fragments from Qwen4 answers
 on the `mnemonic` provider. Plugin folder name: `qwen-langfix`.
@@ -55,7 +55,11 @@ Per **primary** chat-completions response on the `mnemonic` provider:
    - runs (2+ chars) of scripts beyond the article's set — Devanagari,
      Bengali, Tamil, Khmer, Lao, Myanmar, Hebrew, Georgian, Armenian,
      Ethiopic, and the rest of the Indic family (added in 1.0.2);
-   - Latin words (3+ chars) in non-Latin answers, minus the allow-list.
+   - Latin words (3+ chars) in non-Latin answers, minus the allow-list;
+   - hybrid tokens — one letter run mixing two scripts ("lightный",
+     "рivalизировали"), flagged as a single whole-word bit (added in 1.1.0;
+     skipped when the dominant family is CJK, where Han+Kana mixes are
+     normal Japanese/Korean).
    Never dirty: fenced code blocks, inline code, bracketed glosses
    ("(Rayleigh scattering)"), URLs, ALL-CAPS acronyms ≤5 chars, camelCase
    identifiers, words followed by `(`.
@@ -80,6 +84,7 @@ all emitted sentence units reproduces the model's content exactly.
   "options": {
     // "enabled": true,                  // master switch
     // "logFile": "/tmp/opencode/qwen-langfix.log",
+    // "telemetryFile": "/tmp/opencode/qwen-langfix-telemetry.log", // JSONL leak-type counts; "" disables
     // "allowlist": ["Ryzen", "Tesla"],  // extra allowed Latin words (case-insensitive)
     // "maxRewritesPerResponse": 10,     // safety cap on rewrite round-trips
     // "rewriteTimeoutMs": 10000,        // per rewrite call
@@ -109,9 +114,26 @@ logged `before -> after` with the flagged pieces, so the allow-list can be
 grown from real answers: add frequently-flagged-but-legitimate words
 (Ryzen, Tesla, product names) to `options.allowlist`.
 
+## Telemetry
+
+`/tmp/opencode/qwen-langfix-telemetry.log` (JSONL, rotates at 1 MB) — one
+record per dirty response with per-leak-type counts, so you can see which
+neighbour script dominates and tune the allow-list / detectors from data:
+
+```json
+{"ts":"2026-12-17T18:00:00.000Z","lang":"ru","dominant":"cyr","segments":23,
+ "dirty":2,"rewrites":2,"fixed":2,"ms":812,
+ "bits":{"cjk":1,"latin":3,"cyr":0,"greek":0,"arabic":0,"thai":0,"hybrid":1,"other":0}}
+```
+
+`bits` classes: `cjk`, `latin`, `cyr`, `greek`, `arabic`, `thai`, `hybrid`
+(one token mixing two scripts, e.g. `lightный`), `other` (Devanagari &c.).
+Only responses with `dirty > 0` are written. Set `"telemetryFile": ""` to
+disable.
+
 ## Tests
 
-`node --test test/` — 71 tests: detection rules per language, rewrite
+`node --test test/` — 77 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.
