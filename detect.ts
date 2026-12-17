@@ -99,6 +99,9 @@ export const DEFAULT_ALLOWLIST: string[] = [
   "llama", "cpp", "openai", "anthropic", "claude", "qwen", "gemini", "deepseek",
   "mistral", "chatgpt", "copilot", "ollama", "vllm", "lmstudio", "strata",
   "basalt", "opencode", "markdown", "regex", "emoji", "readme",
+  // Smart-home firmware ecosystem (user example 1.1.5: a Tuya/Beken/ESP lamp
+  // flashing table — these product names are legitimate content, not leaks).
+  "beken", "openbeken", "tasmota", "esphome", "tuya",
 ];
 
 export function defaultAllowlist(): Set<string> {

@@ -254,6 +254,16 @@ test("ru: single glued han char caught as hybrid (1.1.2 example)", () => {
   assert.deepEqual(foreignBits("а 新 подключении", RU, AL), ["新"]);
 });
 
+test("ru: table with uk letters + cjk cell, product names allowed (1.1.5 example)", () => {
+  // Real user example: a lamp-flashing table. Ukrainian letters leak in one
+  // cell ("найкращий варіант, є готові конфіги"), a Chinese sentence in
+  // another ("容易，但在灯泡中较少见"); the smart-home product names
+  // (Beken/OpenBeken/Tasmota/ESPHome/Tuya) are legitimate content and pass
+  // via the allow-list. UART/ESP/CB2S/TYW11 pass via the acronym/digit rules.
+  const table = "Beken (CB2S, CBU)\tOpenBeken — найкращий варіант, є готові конфіги\tСередня: потрібно розпаяти UART\nESP (ESP-8285)\tTasmota / ESPHome / OpenBeken\t容易，但在灯泡中较少见\nФирменный Tuya (TYW11 и подобное)\tПрактически нет";
+  assert.deepEqual(foreignBits(table, RU, AL), ["і", "є", "容易", "但在灯泡中较少见"]);
+});
+
 // --- foreignBits: ukrainian (article's own rule set) ----------------------------
 
 test("uk: russian-only letters flagged", () => {
