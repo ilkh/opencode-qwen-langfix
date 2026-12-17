@@ -1,7 +1,7 @@
 # opencode-qwen-langfix
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.1.1-blue)
+![Version](https://img.shields.io/badge/version-1.1.2-blue)
 
 OpenCode V2 plugin that strips foreign-language fragments from Qwen4 answers
 on the `mnemonic` provider. Plugin folder name: `qwen-langfix`.
@@ -66,7 +66,7 @@ Per **primary** chat-completions response on the `mnemonic` provider:
 4. Dirty sentences are rewritten by a **direct** call to the same endpoint
    (bypassing the provider stack — no hook recursion) with the article's
    parameters: system prompt naming the exact wrong pieces, temperature 0.2,
-   presence_penalty 0, `max_tokens` 300, thinking off. Up to 2 attempts.
+   presence_penalty 0, `max_tokens` 300, thinking off. Up to 3 attempts.
 5. A rewrite is accepted only if it is still one line, 0.6–1.4× the original
    length, and has fewer foreign pieces (ideally none). Otherwise the
    original sentence is kept (fail-open). Their first version lacked these
@@ -88,7 +88,7 @@ all emitted sentence units reproduces the model's content exactly.
     // "allowlist": ["Ryzen", "Tesla"],  // extra allowed Latin words (case-insensitive)
     // "maxRewritesPerResponse": 10,     // safety cap on rewrite round-trips
     // "rewriteTimeoutMs": 10000,        // per rewrite call
-    // "maxAttempts": 2,                 // article: try twice
+    // "maxAttempts": 3,                 // article tries twice; 3 = extra insurance
     // "rewriteURL": ""                  // override endpoint (default: the session's own URL)
   }
 }
@@ -133,7 +133,7 @@ disable.
 
 ## Tests
 
-`node --test test/` — 79 tests: detection rules per language, rewrite
+`node --test test/` — 82 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.

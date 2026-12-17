@@ -11,7 +11,7 @@
 //      sentence boundary, checked (foreign CJK/wrong-alphabet characters,
 //      non-allowlisted Latin words), and only dirty sentences are rewritten
 //      by a direct call to the same model (article parameters: temperature
-//      0.2, presence_penalty 0, thinking off, <= 2 attempts, strict/loose
+//      0.2, presence_penalty 0, thinking off, <= 3 attempts, strict/loose
 //      validation). Everything else — reasoning, tool calls, keep-alives,
 //      usage, [DONE] — passes through verbatim.
 //   3. Fail-open everywhere: any anomaly emits the model's original text.
@@ -25,7 +25,7 @@ import { classifyBit, defaultAllowlist, detectLanguage, foreignBits, lastUserTex
 import { SseFixer, splitCore, splitSegments, type FixUnit } from "./stream.ts";
 import { fixSentence, type RewriteCfg } from "./rewrite.ts";
 
-const PLUGIN_VERSION = "1.1.1";
+const PLUGIN_VERSION = "1.1.2";
 const LOG = "qwen-langfix";
 const LOG_MAX_BYTES = 1_000_000;
 let logAppends = 0;
@@ -42,7 +42,8 @@ interface Options {
   /** Safety cap on rewrite round-trips per response. */
   maxRewritesPerResponse?: number;
   rewriteTimeoutMs?: number;
-  /** Rewrite attempts per sentence (article: try twice). */
+  /** Rewrite attempts per sentence (article tries twice; default 3 — a real
+   *  leak survived two rejected rewrites, so one extra attempt is cheap). */
   maxAttempts?: number;
   /** Override the rewrite endpoint (default: the session's own URL). */
   rewriteURL?: string;
@@ -55,7 +56,7 @@ const DEFAULTS: Required<Options> = {
   allowlist: [],
   maxRewritesPerResponse: 10,
   rewriteTimeoutMs: 10_000,
-  maxAttempts: 2,
+  maxAttempts: 3,
   rewriteURL: "",
 };
 

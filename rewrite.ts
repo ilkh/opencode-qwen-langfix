@@ -11,7 +11,7 @@
 // captured from the session's own request), bypassing the provider stack —
 // so it can never recurse through the plugin's own HTTP hooks.
 
-import { foreignBits, type ScriptInfo } from "./detect.ts";
+import { classifyBit, foreignBits, type ScriptInfo } from "./detect.ts";
 
 export interface RewriteCfg {
   /** OpenAI-compatible chat/completions URL (same endpoint the session uses). */
@@ -41,13 +41,29 @@ const LANG_NAMES: Record<ScriptInfo["lang"], string> = {
 /** The article's rewrite prompt, with the wrong pieces named explicitly. */
 export function rewritePrompt(info: ScriptInfo, bits: string[]): string {
   const name = LANG_NAMES[info.lang];
-  const target =
-    info.lang === "ru" || info.lang === "uk"
-      ? `fully in ${name}`
-      : `fully in ${name} — the answer is written in that language; only the listed pieces are wrong`;
+  const isSlavic = info.lang === "ru" || info.lang === "uk";
+  const target = isSlavic
+    ? `fully in ${name}`
+    : `fully in ${name} — the answer is written in that language; only the listed pieces are wrong`;
+  // Name each bit the way it should be treated. A plain foreign piece is
+  // replaced wholesale; a HYBRID bit glues correct target-language text to
+  // the foreign leak — naming it wholesale made the model copy the foreign
+  // part into the rewrite (observed 1.1.1: "сработал意外意外очно" survived
+  // two attempts and leaked to the user).
+  const named = bits.map((b) =>
+    classifyBit(b) === "hybrid"
+      ? `${b} (mixed-script token — keep the correct ${name} words, replace only the foreign characters)`
+      : b,
+  );
+  // Second observed failure mode: the model fixed the CJK leak by substituting
+  // an English word ("unexpectedly"). Forbid cross-language substitution.
+  const noSwap = isSlavic
+    ? `Do not replace a wrong piece with a word in another language — in particular never use Latin-script words; the replacement must be in ${name}.`
+    : "Do not replace a wrong piece with a word in another language or alphabet.";
   return (
     `You fix language mixing. Rewrite the user's text ${target}. ` +
-    `These pieces are in the wrong language: ${bits.join(", ")}. ` +
+    `These pieces are in the wrong language: ${named.join(", ")}. ` +
+    `${noSwap} ` +
     "Keep everything else exactly as it is, including Markdown, numbers and names. " +
     "Output only the fixed text."
   );

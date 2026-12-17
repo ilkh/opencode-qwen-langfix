@@ -92,7 +92,7 @@ export const DEFAULT_ALLOWLIST: string[] = [
   "hdmi", "displayport", "ethernet", "lan", "wan", "nas", "ddr4", "ddr5",
   "llama", "cpp", "openai", "anthropic", "claude", "qwen", "gemini", "deepseek",
   "mistral", "chatgpt", "copilot", "ollama", "vllm", "lmstudio", "strata",
-  "basalt", "opencode", "markdown", "regex", "emoji",
+  "basalt", "opencode", "markdown", "regex", "emoji", "readme",
 ];
 
 export function defaultAllowlist(): Set<string> {

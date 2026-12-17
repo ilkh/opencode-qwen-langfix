@@ -35,6 +35,25 @@ test("rewritePrompt names the language and the wrong pieces", () => {
   assert.equal(p.includes("Output only the fixed text."), true);
 });
 
+test("rewritePrompt: hybrid bits get mixed-script guidance (1.1.2)", () => {
+  // Observed 1.1.1 leak: the hybrid "сработал意外意外очно" was named as a
+  // whole wrong piece; the model copied it into the rewrite. The prompt must
+  // tell it to keep the correct Russian words and replace only the foreign.
+  const p = rewritePrompt(RU, ["сработал意外意外очно"]);
+  assert.equal(p.includes("сработал意外意外очно"), true);
+  assert.equal(p.includes("mixed-script token"), true);
+  assert.equal(p.includes("keep the correct Russian words"), true);
+});
+
+test("rewritePrompt: latin substitution forbidden for slavic targets (1.1.2)", () => {
+  // Observed 1.1.1 leak: attempt 2 "fixed" the CJK with English "unexpectedly".
+  const ru = rewritePrompt(RU, ["温度"]);
+  assert.equal(ru.includes("never use Latin-script words"), true);
+  const ja = rewritePrompt({ lang: "ja", dominant: "cjk", latInCjk: false }, ["温度"]);
+  assert.equal(ja.includes("another language or alphabet"), true);
+  assert.equal(ja.includes("Latin-script"), false);
+});
+
 test("validate: strict / loose / reject", () => {
   const clean = "Погода сегодня хорошая.";
   assert.equal(validate(clean, ORIG, ["温度"], RU, AL), "strict");

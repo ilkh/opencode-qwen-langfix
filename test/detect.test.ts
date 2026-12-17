@@ -87,6 +87,13 @@ test("ru: acronyms and camelCase identifiers pass", () => {
   assert.deepEqual(foreignBits("переменная llamaCPP видна", RU, AL), []);
 });
 
+test("ru: README is allowlisted (6-letter acronym, 1.1.2)", () => {
+  // "README" is 6 chars — the ≤5 acronym rule misses it, and it caused a
+  // false-positive rewrite. It now lives in the default allowlist.
+  assert.deepEqual(foreignBits("обнови README и дерево чистое", RU, AL), []);
+  assert.equal(isAllowedWord("README", AL), true);
+});
+
 test("ru: function-call adjacency passes", () => {
   assert.deepEqual(foreignBits("функция parseConfig() работает", RU, AL), []);
 });
