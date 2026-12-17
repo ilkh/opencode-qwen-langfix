@@ -56,6 +56,12 @@ const RE_LATIN_WORD = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][A-Za-z\u00C0-\u024F\u1
 // Ukrainian-only letters (never in Russian) / Russian-only letters (article's set).
 const RE_UK_ONLY = /[іїєґІЇЄҐ]+/g;
 const RE_RU_ONLY = /[ыэъёЫЭЪЁ]+/g;
+// Macedonian/Serbian/Bulgarian + Belarusian letters that never occur in modern
+// Russian (all U+0400–U+04FF, verified none is in the 33-letter Russian
+// alphabet; zero false positives on clean Russian). A Macedonian tail leaks
+// INSIDE the Cyrillic script, so the run-level detectors skip it — only
+// letter-level rules see it (user example 1.1.4: "своја сесија" slipped past).
+const RE_SSLAV_ONLY = /[јљЊћЏѓќѕѝўЈЉЊЋЏЂЌЅЃЍЎ]+/g;
 // Hybrid-word detection: a maximal run of letters (any script). A run mixing
 // two or more scripts ("технической", "каksleep", "рivalизировали") is one
 // leaked token that the per-script run detectors split into pieces — Qwen4
@@ -334,7 +340,10 @@ export function foreignBits(sentence: string, info: ScriptInfo, allowlist: Set<s
 
   // 3. Letter-level rules inside the expected script (Cyrillic).
   if (dom === "cyr") {
-    if (info.lang === "ru") for (const m of masked.matchAll(RE_UK_ONLY)) hits.push({ start: m.index!, text: m[0] });
+    if (info.lang === "ru") {
+      for (const m of masked.matchAll(RE_UK_ONLY)) hits.push({ start: m.index!, text: m[0] });
+      for (const m of masked.matchAll(RE_SSLAV_ONLY)) hits.push({ start: m.index!, text: m[0] });
+    }
     if (info.lang === "uk") for (const m of masked.matchAll(RE_RU_ONLY)) hits.push({ start: m.index!, text: m[0] });
   }
 

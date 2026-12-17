@@ -124,6 +124,27 @@ test("ru: ukrainian-only letters flagged", () => {
   assert.deepEqual(foreignBits("іноді бувають помилки", RU, AL), ["і"]);
 });
 
+test("ru: south-slavic/belarusian letters flagged inside cyrillic (1.1.4)", () => {
+  // User example: a Macedonian tail inside a Russian answer. Same script as
+  // Russian, so the run-level detectors skip it — only letter-level rules
+  // see ј/ѕ/ѓ/etc. Repeated letters collapse to one bit via dedup.
+  assert.deepEqual(
+    foreignBits("кога отвораш камера, продава отвора своја сесија како и порано", RU, AL),
+    ["ј"],
+  );
+  // clean Russian keeps zero false positives on the whole letter set
+  assert.deepEqual(foreignBits("объесться вволю, изучать объёмный текст, юностию увлекаться", RU, AL), []);
+});
+
+test("ru: glued han char inside a long parenthetical caught (1.1.4 example)", () => {
+  // User example: "аккуратно重试" — cyr+CJK hybrid glued inside a paren span
+  // longer than the 80-char gloss cap; it stays checked either way.
+  assert.deepEqual(
+    foreignBits("прод поймёт это и будет аккуратно重试 с бэкоффом — в логах будет видно", RU, AL),
+    ["аккуратно重试"],
+  );
+});
+
 test("ru: decimals are not fragments", () => {
   assert.deepEqual(foreignBits("значение 3.14 и 2.5 ок", RU, AL), []);
 });

@@ -1,7 +1,7 @@
 # opencode-qwen-langfix
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.1.3-blue)
+![Version](https://img.shields.io/badge/version-1.1.4-blue)
 
 OpenCode V2 plugin that strips foreign-language fragments from Qwen4 answers
 on the `mnemonic` provider. Plugin folder name: `qwen-langfix`.
@@ -50,7 +50,10 @@ Per **primary** chat-completions response on the `mnemonic` provider:
 3. A sentence is **dirty** when it contains (for the detected language):
    - CJK/kana/hangul characters (the article's core case);
    - letters from the wrong alphabet (Russian answers flag Ukrainian-only
-     `і ї є ґ`; Ukrainian answers flag Russian-only `ы э ъ ё`; Latin-script
+     `і ї є ґ` and Macedonian/Serbian/Bulgarian/Belarusian `ј љ њ ћ џ ђ ќ ѕ ѓ ѝ ў`
+     — the latter leak inside the same Cyrillic script, so run-level
+     detectors can't see them — Ukrainian answers flag Russian-only
+     `ы э ъ ё`; Latin-script
      answers flag Cyrillic runs, etc.);
    - runs (2+ chars) of scripts beyond the article's set — Devanagari,
      Bengali, Tamil, Khmer, Lao, Myanmar, Hebrew, Georgian, Armenian,
@@ -135,7 +138,7 @@ disable.
 
 ## Tests
 
-`node --test test/` — 85 tests: detection rules per language, rewrite
+`node --test test/` — 87 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.
