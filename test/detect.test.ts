@@ -104,6 +104,22 @@ test("ru: glosses, inline code, URLs are masked", () => {
   assert.deepEqual(foreignBits("ссылка https://example.com/page открыта", RU, AL), []);
 });
 
+test("ru: stray foreign word inside parentheses is not a gloss (1.1.3)", () => {
+  // User example: "(и, скорее всего, искажения junto с ней)" — a Russian
+  // clause with a stray Spanish word. The old blanket gloss mask hid the
+  // whole span, so the leak walked past; a span carrying dominant-script
+  // characters is prose, not a gloss, and stays checked.
+  assert.deepEqual(
+    foreignBits("задержка должна исчезнуть (и, скорее всего, искажения junto с ней).", RU, AL),
+    ["junto"],
+  );
+});
+
+test("ru: pure-foreign glosses still masked; glued hybrids in parens caught (1.1.3)", () => {
+  assert.deepEqual(foreignBits("эффект (Rayleigh scattering) заметен", RU, AL), []);
+  assert.deepEqual(foreignBits("сбой в (при新 подключении) драйвера", RU, AL), ["при新"]);
+});
+
 test("ru: ukrainian-only letters flagged", () => {
   assert.deepEqual(foreignBits("іноді бувають помилки", RU, AL), ["і"]);
 });

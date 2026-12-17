@@ -103,15 +103,21 @@ export function defaultAllowlist(): Set<string> {
 
 /**
  * Mask everything that must never be checked for foreign fragments:
- * fenced code blocks, inline code spans, bracketed English glosses
+ * fenced code blocks, inline code spans, bracketed glosses
  * (the article: "(Rayleigh scattering)" is a normal gloss), and URLs.
+ *
+ * When `dominant` is given, a parenthesised span containing characters of
+ * the dominant script is NOT a gloss but prose with something glued in, and
+ * stays visible so a stray foreign word inside it gets flagged (user example
+ * 1.1.2: "(и, скорее всего, искажения junto с ней)" leaked past the blanket
+ * gloss mask). Pure-foreign glosses keep masking as before.
  */
-export function maskForCheck(sentence: string): string {
+export function maskForCheck(sentence: string, dominant?: string): string {
   let t = sentence;
   t = t.replace(/```[\s\S]*?```/g, " "); // fenced blocks (complete)
   t = t.replace(/```[\s\S]*$/g, " "); // unclosed fence at end
   t = t.replace(/`[^`\n]*`/g, " "); // inline code spans (same line)
-  t = t.replace(/\([^()]{0,80}\)/g, " "); // parenthesised glosses
+  t = t.replace(/\([^()]{0,80}\)/g, (m) => (dominant && scriptGroups(m).has(dominant) ? m : " "));
   t = t.replace(/\S*:\/\/\S+/g, " "); // URLs
   return t;
 }
@@ -285,7 +291,7 @@ function maskHybridRuns(text: string, hits: { start: number; text: string }[]): 
  */
 export function foreignBits(sentence: string, info: ScriptInfo, allowlist: Set<string>): string[] {
   if (info.dominant === "none") return [];
-  let masked = maskForCheck(sentence);
+  let masked = maskForCheck(sentence, info.dominant);
   const dom = info.dominant;
   // Every detector below reports hits with their start offset inside `masked`.
   // The passes run in script-class order (hybrids, CJK, cyr, greek, ..., latin

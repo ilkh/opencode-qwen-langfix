@@ -1,7 +1,7 @@
 # opencode-qwen-langfix
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.1.2-blue)
+![Version](https://img.shields.io/badge/version-1.1.3-blue)
 
 OpenCode V2 plugin that strips foreign-language fragments from Qwen4 answers
 on the `mnemonic` provider. Plugin folder name: `qwen-langfix`.
@@ -60,9 +60,11 @@ Per **primary** chat-completions response on the `mnemonic` provider:
      "рivalизировали"), flagged as a single whole-word bit (added in 1.1.0;
      skipped when the dominant family is CJK, where Han+Kana mixes are
      normal Japanese/Korean).
-   Never dirty: fenced code blocks, inline code, bracketed glosses
-   ("(Rayleigh scattering)"), URLs, ALL-CAPS acronyms ≤5 chars, camelCase
-   identifiers, words followed by `(`.
+   Never dirty: fenced code blocks, inline code, bracketed glosses in a pure
+   foreign script ("(Rayleigh scattering)"), URLs, ALL-CAPS acronyms ≤5 chars,
+   camelCase identifiers, words followed by `(`. A parenthesised span carrying
+   dominant-script characters is prose, not a gloss, and stays checked (1.1.3:
+   "(и, скорее всего, искажения junto с ней)" walked past the blanket mask).
 4. Dirty sentences are rewritten by a **direct** call to the same endpoint
    (bypassing the provider stack — no hook recursion) with the article's
    parameters: system prompt naming the exact wrong pieces, temperature 0.2,
@@ -133,7 +135,7 @@ disable.
 
 ## Tests
 
-`node --test test/` — 83 tests: detection rules per language, rewrite
+`node --test test/` — 85 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.
