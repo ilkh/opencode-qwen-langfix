@@ -1,7 +1,7 @@
 # opencode-qwen-langfix
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.0.1-blue)
+![Version](https://img.shields.io/badge/version-1.0.2-blue)
 
 OpenCode V2 plugin that strips foreign-language fragments from Qwen4 answers
 on the `mnemonic` provider. Plugin folder name: `qwen-langfix`.
@@ -52,6 +52,9 @@ Per **primary** chat-completions response on the `mnemonic` provider:
    - letters from the wrong alphabet (Russian answers flag Ukrainian-only
      `і ї є ґ`; Ukrainian answers flag Russian-only `ы э ъ ё`; Latin-script
      answers flag Cyrillic runs, etc.);
+   - runs (2+ chars) of scripts beyond the article's set — Devanagari,
+     Bengali, Tamil, Khmer, Lao, Myanmar, Hebrew, Georgian, Armenian,
+     Ethiopic, and the rest of the Indic family (added in 1.0.2);
    - Latin words (3+ chars) in non-Latin answers, minus the allow-list.
    Never dirty: fenced code blocks, inline code, bracketed glosses
    ("(Rayleigh scattering)"), URLs, ALL-CAPS acronyms ≤5 chars, camelCase
@@ -108,7 +111,7 @@ grown from real answers: add frequently-flagged-but-legitimate words
 
 ## Tests
 
-`node --test test/` — 67 tests: detection rules per language, rewrite
+`node --test test/` — 71 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.

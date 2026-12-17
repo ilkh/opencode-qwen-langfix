@@ -40,6 +40,12 @@ const RE_CYR_RUN = /[\u0400-\u04FF\u0500-\u052F]+/g;
 const RE_GREEK_RUN = /[\u0370-\u03FF\u1F00-\u1FFF]+/g;
 const RE_ARABIC_RUN = /[\u0600-\u06FF]+/g;
 const RE_THAI_RUN = /[\u0E00-\u0E7F]+/g;
+// Scripts beyond the article's set. Qwen4 leaks were also seen in these
+// (2026-12-17: "देखай" slipped past a Russian answer — Devanagari is not in
+// the article's CJK/Greek/Arabic/Thai coverage). None of these can be a
+// dominant script (countScripts does not count them), so a run of 2+ chars
+// is always foreign in an answer with a known dominant script.
+const RE_OTHER_SCRIPT_RUN = /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Myanmar}\p{Script=Khmer}\p{Script=Lao}\p{Script=Hebrew}\p{Script=Georgian}\p{Script=Armenian}\p{Script=Ethiopic}]+/gu;
 // Latin "words" of 3+ chars (letters, hyphen, apostrophe) — the article's rule.
 // The letter class covers the same Latin ranges countScripts() counts: ASCII +
 // Latin-1/Extended diacritics (00C0–024F) + Latin Extended Additional
@@ -229,6 +235,9 @@ export function foreignBits(sentence: string, info: ScriptInfo, allowlist: Set<s
   if (dom !== "greek") for (const m of masked.matchAll(RE_GREEK_RUN)) if (m[0].length >= 2) bits.push(m[0]);
   if (dom !== "arabic") for (const m of masked.matchAll(RE_ARABIC_RUN)) if (m[0].length >= 2) bits.push(m[0]);
   if (dom !== "thai") for (const m of masked.matchAll(RE_THAI_RUN)) if (m[0].length >= 2) bits.push(m[0]);
+  // 1b. Uncovered scripts (Devanagari etc.): foreign in every answer with a
+  //     known dominant script (dom === "none" already returned above).
+  for (const m of masked.matchAll(RE_OTHER_SCRIPT_RUN)) if (m[0].length >= 2) bits.push(m[0]);
 
   // 2. Latin words are foreign in non-Latin answers (article's rule), unless
   //    allowed. In pure-Chinese answers (dominant cjk, no kana/hangul) Latin

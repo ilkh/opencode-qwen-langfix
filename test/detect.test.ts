@@ -128,6 +128,28 @@ test("ru: diacritic word inside code stays masked", () => {
   assert.deepEqual(foreignBits("код `tão` работает", RU, AL), []);
 });
 
+// --- uncovered scripts (1.0.2: Devanagari & friends) --------------------------
+
+test("ru: devanagari leak flagged — देखай incident (1.0.2)", () => {
+  const bits = foreignBits("Не देखай сегодня +1 и не расстраивайся", RU, AL);
+  assert.ok(bits.some((b) => /\p{Script=Devanagari}/u.test(b)), JSON.stringify(bits));
+});
+
+test("ru: other uncovered scripts flagged", () => {
+  const s = "тест გამარჯობა שלום ሰላም নমস্কার வணக்கம் ආයුබෝවන් សួស្តី ສະບາຍດີ မင်္ဂလာပါ բարև";
+  const bits = foreignBits(s, RU, AL);
+  // georgian, hebrew, ethiopic, bengali, tamil, sinhala, khmer, lao, myanmar, armenian
+  assert.equal(bits.length, 10, JSON.stringify(bits));
+});
+
+test("ru: single other-script character is not a leak", () => {
+  assert.deepEqual(foreignBits("мантра ॐ и тишина", RU, AL), []);
+});
+
+test("ru: other-script word inside code stays masked", () => {
+  assert.deepEqual(foreignBits("имя `देखай` в коде", RU, AL), []);
+});
+
 // --- foreignBits: ukrainian (article's own rule set) ----------------------------
 
 test("uk: russian-only letters flagged", () => {

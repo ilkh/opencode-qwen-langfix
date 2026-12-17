@@ -25,7 +25,7 @@ import { defaultAllowlist, detectLanguage, foreignBits, lastUserText, type Scrip
 import { SseFixer, splitCore, splitSegments, type FixUnit } from "./stream.ts";
 import { fixSentence, type RewriteCfg } from "./rewrite.ts";
 
-const PLUGIN_VERSION = "1.0.1";
+const PLUGIN_VERSION = "1.0.2";
 const LOG = "qwen-langfix";
 const LOG_MAX_BYTES = 1_000_000;
 let logAppends = 0;
