@@ -257,17 +257,18 @@ export function classifyBit(bit: string): BitType {
 /**
  * Flag every letter run that mixes two or more scripts as one whole-token bit
  * and mask those spans (HYBRID_FILLER) so the per-script run and Latin-word
- * detectors do not re-flag the pieces. Returns the masked text.
+ * detectors do not re-flag the pieces. Returns the masked text. Hits carry
+ * their start offset so foreignBits() can sort by order of appearance.
  */
-function maskHybridRuns(text: string, bits: string[]): string {
+function maskHybridRuns(text: string, hits: { start: number; text: string }[]): string {
   const spans: { start: number; end: number; run: string }[] = [];
   for (const m of text.matchAll(RE_LETTER_RUN)) {
     const run = m[0];
     if (scriptGroups(run).size >= 2) spans.push({ start: m.index!, end: m.index! + run.length, run });
   }
   if (spans.length === 0) return text;
-  // Bits in order of appearance (left to right)...
-  for (const s of spans) bits.push(s.run);
+  // Hits in order of appearance (left to right)...
+  for (const s of spans) hits.push({ start: s.start, text: s.run });
   // ...but mask right-to-left so earlier spans keep valid indices.
   let out = text;
   for (let i = spans.length - 1; i >= 0; i--) {
@@ -286,25 +287,30 @@ export function foreignBits(sentence: string, info: ScriptInfo, allowlist: Set<s
   if (info.dominant === "none") return [];
   let masked = maskForCheck(sentence);
   const dom = info.dominant;
-  const bits: string[] = [];
+  // Every detector below reports hits with their start offset inside `masked`.
+  // The passes run in script-class order (hybrids, CJK, cyr, greek, ..., latin
+  // words), which is NOT text order, so hits are sorted by offset before being
+  // returned (1.1.1: "backwards и αλφα" used to come out ["αλφα","backwards"]).
+  const hits: { start: number; text: string }[] = [];
 
   // 0. Hybrid tokens (a letter run mixing two or more scripts) — flagged as one
   //    whole-token bit, span masked so the run/word detectors below don't
   //    re-flag the pieces. Skipped for a CJK dominant: Han+Kana+Hangul mixes
-  //    are normal Japanese/Korean.
-  if (dom !== "cjk") masked = maskHybridRuns(masked, bits);
+  //    are normal Japanese/Korean. The filler is length-preserving, so offsets
+  //    stay valid for every detector below.
+  if (dom !== "cjk") masked = maskHybridRuns(masked, hits);
 
   // 1. Runs of foreign scripts. CJK-family runs are always foreign unless the
   //    dominant family is CJK. Other non-Latin scripts need length >= 2 (a
   //    single Greek letter as a symbol is not a leak — the article's test rule).
-  if (dom !== "cjk") for (const m of masked.matchAll(RE_CJK_RUN)) bits.push(m[0]);
-  if (dom !== "cyr") for (const m of masked.matchAll(RE_CYR_RUN)) if (m[0].length >= 2) bits.push(m[0]);
-  if (dom !== "greek") for (const m of masked.matchAll(RE_GREEK_RUN)) if (m[0].length >= 2) bits.push(m[0]);
-  if (dom !== "arabic") for (const m of masked.matchAll(RE_ARABIC_RUN)) if (m[0].length >= 2) bits.push(m[0]);
-  if (dom !== "thai") for (const m of masked.matchAll(RE_THAI_RUN)) if (m[0].length >= 2) bits.push(m[0]);
+  if (dom !== "cjk") for (const m of masked.matchAll(RE_CJK_RUN)) hits.push({ start: m.index!, text: m[0] });
+  if (dom !== "cyr") for (const m of masked.matchAll(RE_CYR_RUN)) if (m[0].length >= 2) hits.push({ start: m.index!, text: m[0] });
+  if (dom !== "greek") for (const m of masked.matchAll(RE_GREEK_RUN)) if (m[0].length >= 2) hits.push({ start: m.index!, text: m[0] });
+  if (dom !== "arabic") for (const m of masked.matchAll(RE_ARABIC_RUN)) if (m[0].length >= 2) hits.push({ start: m.index!, text: m[0] });
+  if (dom !== "thai") for (const m of masked.matchAll(RE_THAI_RUN)) if (m[0].length >= 2) hits.push({ start: m.index!, text: m[0] });
   // 1b. Uncovered scripts (Devanagari etc.): foreign in every answer with a
   //     known dominant script (dom === "none" already returned above).
-  for (const m of masked.matchAll(RE_OTHER_SCRIPT_RUN)) if (m[0].length >= 2) bits.push(m[0]);
+  for (const m of masked.matchAll(RE_OTHER_SCRIPT_RUN)) if (m[0].length >= 2) hits.push({ start: m.index!, text: m[0] });
 
   // 2. Latin words are foreign in non-Latin answers (article's rule), unless
   //    allowed. In pure-Chinese answers (dominant cjk, no kana/hangul) Latin
@@ -316,17 +322,26 @@ export function foreignBits(sentence: string, info: ScriptInfo, allowlist: Set<s
       const after = masked[m.index! + w.length];
       if (after === "(") continue; // function-call adjacency: code identifier
       if (isAllowedWord(w, allowlist)) continue;
-      bits.push(w);
+      hits.push({ start: m.index!, text: w });
     }
   }
 
   // 3. Letter-level rules inside the expected script (Cyrillic).
   if (dom === "cyr") {
-    if (info.lang === "ru") for (const m of masked.matchAll(RE_UK_ONLY)) bits.push(m[0]);
-    if (info.lang === "uk") for (const m of masked.matchAll(RE_RU_ONLY)) bits.push(m[0]);
+    if (info.lang === "ru") for (const m of masked.matchAll(RE_UK_ONLY)) hits.push({ start: m.index!, text: m[0] });
+    if (info.lang === "uk") for (const m of masked.matchAll(RE_RU_ONLY)) hits.push({ start: m.index!, text: m[0] });
   }
 
-  return [...new Set(bits)];
+  // Order of appearance (left to right); the same text twice collapses to one bit.
+  hits.sort((a, b) => a.start - b.start);
+  const bits: string[] = [];
+  const seen = new Set<string>();
+  for (const h of hits) {
+    if (seen.has(h.text)) continue;
+    seen.add(h.text);
+    bits.push(h.text);
+  }
+  return bits;
 }
 
 /** Allow-list + heuristics: is this Latin word allowed to stay? */

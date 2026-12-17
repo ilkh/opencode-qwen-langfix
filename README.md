@@ -1,7 +1,7 @@
 # opencode-qwen-langfix
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.1.0-blue)
+![Version](https://img.shields.io/badge/version-1.1.1-blue)
 
 OpenCode V2 plugin that strips foreign-language fragments from Qwen4 answers
 on the `mnemonic` provider. Plugin folder name: `qwen-langfix`.
@@ -133,7 +133,7 @@ disable.
 
 ## Tests
 
-`node --test test/` — 77 tests: detection rules per language, rewrite
+`node --test test/` — 79 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.

@@ -183,6 +183,25 @@ test("classifyBit: types bits by leak class (1.1.0)", () => {
   assert.equal(classifyBit("Привет"), "cyr");
 });
 
+test("ru: real leak example — hybrid + latin word (1.1.1)", () => {
+  // "выvernулся" = cyr "вы" + lat "vern" + cyr "улся" glued: ONE hybrid bit,
+  // followed by the latin word, in order of appearance.
+  assert.deepEqual(
+    foreignBits("Порядок бит выvernулся backwards — я пушил биты", RU, AL),
+    ["выvernулся", "backwards"],
+  );
+});
+
+test("ru: bits sorted by appearance across detectors, not pass order (1.1.1)", () => {
+  // Passes run hybrid -> CJK -> greek -> ... -> latin words; the returned
+  // bits must follow the TEXT, not the pass order (1.1.0 returned
+  // ["αλφα","backwards"] for a sentence where "backwards" came first).
+  assert.deepEqual(foreignBits("слово backwards и αλφα", RU, AL), ["backwards", "αλφα"]);
+  assert.deepEqual(foreignBits("слово αλφα и backwards", RU, AL), ["αλφα", "backwards"]);
+  assert.deepEqual(foreignBits("Здесь 大气 и lightный", RU, AL), ["大气", "lightный"]);
+  assert.deepEqual(foreignBits("Здесь lightный и 大气", RU, AL), ["lightный", "大气"]);
+});
+
 // --- foreignBits: ukrainian (article's own rule set) ----------------------------
 
 test("uk: russian-only letters flagged", () => {
