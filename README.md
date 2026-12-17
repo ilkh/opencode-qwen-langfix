@@ -133,7 +133,7 @@ disable.
 
 ## Tests
 
-`node --test test/` — 82 tests: detection rules per language, rewrite
+`node --test test/` — 83 tests: detection rules per language, rewrite
 validation/loop (stubbed fetch), SSE stream machine (sentence buffering,
 fences, flush ordering, passthrough, budget, text-preservation invariant),
 plus an integration test over a real captured basalt/qwen4-35b stream.

@@ -209,6 +209,14 @@ test("ru: bits sorted by appearance across detectors, not pass order (1.1.1)", (
   assert.deepEqual(foreignBits("Здесь lightный и 大气", RU, AL), ["lightный", "大气"]);
 });
 
+test("ru: single glued han char caught as hybrid (1.1.2 example)", () => {
+  // Real user example: "при新" = cyr "при" + ONE han "新" glued -> one
+  // hybrid bit. A spaced lone han is foreign too — CJK runs have no
+  // length floor (unlike greek/arabic/thai/other runs).
+  assert.deepEqual(foreignBits("а при新 подключении", RU, AL), ["при新"]);
+  assert.deepEqual(foreignBits("а 新 подключении", RU, AL), ["新"]);
+});
+
 // --- foreignBits: ukrainian (article's own rule set) ----------------------------
 
 test("uk: russian-only letters flagged", () => {
